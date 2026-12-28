@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vejandla Chakrish — My Room</title>
+<style>
+  :root {
+    --ink: #f2f5ff; --muted: #a9b8d6; --line: rgba(160, 190, 255, .24);
+    --glass: rgba(8, 14, 30, .82); --accent: #5ad8ff; --cyan: #5ad8ff; --warm: #ffb26b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #07080e; color: var(--ink); overflow-x: hidden; }
+  body { font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  body.locked { overflow: hidden; height: 100vh; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #scene.grabbing { cursor: grabbing; }
+
+  /* HUD */
+  .hud { position: fixed; left: 0; right: 0; z-index: 30; padding: 20px 4vw; display: flex;
+    justify-content: space-between; align-items: center; pointer-events: none; gap: 16px;
+    font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .22em;
+    text-transform: uppercase; color: var(--muted); }
+  .hud .ticks { display: flex; gap: 6px; }
+  .tick { width: 22px; height: 2px; background: rgba(190, 210, 255, .22); transition: background .3s; }
+  .tick.on { background: var(--accent); box-shadow: 0 0 10px rgba(90, 216, 255, .8); }
+  .hud-status { display: flex; align-items: center; gap: 8px; color: #8fe6ff; }
+  .led { width: 6px; height: 6px; border-radius: 50%; background: #3dffa8; box-shadow: 0 0 10px #3dffa8; animation: blink 2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  /* bottom bar */
+  #bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 0 4vw 18px; pointer-events: none; }
+  .track { position: relative; height: 2px; background: rgba(190, 210, 255, .16); margin-bottom: 12px; }
+  #bar { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #5ad8ff, #a46bff, #ff7ac6); }
+  .brow { display: flex; justify-content: space-between; font: 600 10px/1 ui-monospace, Menlo, monospace;
+    letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
+  #stop-name { color: var(--cyan); }
+
+  /* pins (3D-anchored labels) */
+  #pins { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+  .pin { position: absolute; transform: translate(-50%, -120%); pointer-events: auto; cursor: pointer;
+    font: 600 9.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase;
+    color: #c9f1ff; background: rgba(6, 12, 26, .78); border: 1px solid rgba(90, 216, 255, .45);
+    padding: 7px 9px; border-radius: 2px; white-space: nowrap; backdrop-filter: blur(6px);
+    transition: opacity .3s, border-color .2s, color .2s; }
+  .pin:hover { border-color: var(--accent); color: #fff; }
+  .pin::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 14px;
+    background: linear-gradient(rgba(90, 216, 255, .8), transparent); }
+  .pin i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--accent);
+    margin-right: 6px; box-shadow: 0 0 8px var(--accent); vertical-align: 1px; }
+
+  /* detail panel */
+  #panel { position: fixed; right: 4vw; top: 50%; transform: translateY(-50%) translateX(18px); z-index: 25;
+    width: min(400px, 40vw); max-height: 76vh; overflow-y: auto; opacity: 0; pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+    background: var(--glass); border: 1px solid rgba(120, 190, 255, .3); backdrop-filter: blur(14px);
+    padding: 20px 20px 18px; }
+  #panel.show { opacity: 1; transform: translateY(-50%) translateX(0); pointer-events: auto; }
+  #panel.left { right: auto; left: 4vw; }
+  #panel::-webkit-scrollbar { width: 4px; }
+  #panel::-webkit-scrollbar-thumb { background: rgba(120, 190, 255, .35); }
+  .p-eyebrow { font: 600 9.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); }
+  .p-title { margin: 12px 0 10px; font-size: 34px; line-height: .95; font-weight: 800; text-transform: uppercase; letter-spacing: -.02em; }
+  .p-lede { margin: 0 0 14px; font-size: 13.5px; line-height: 1.6; color: #d3dff5; }
+  .p-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+  .p-cell { border: 1px solid var(--line); padding: 9px 10px; }
+  .p-cell span { display: block; font: 600 8.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .2em;
+    text-transform: uppercase; color: var(--accent); }
+  .p-cell strong { display: block; margin-top: 5px; font-size: 13px; }
+  .p-cell em { display: block; margin-top: 3px; font-style: normal; font-size: 11px; color: var(--muted); }
+  .p-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .p-chips span { border: 1px solid var(--line); padding: 5px 7px; font: 600 8.5px/1 ui-monospace, Menlo, monospace;
+    letter-spacing: .12em; text-transform: uppercase; color: #cfdbf2; }
+
+  details.item { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  details.item summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between;
+    align-items: baseline; gap: 10px; font-size: 14px; font-weight: 650; }
+  details.item summary::-webkit-details-marker { display: none; }
+  details.item summary span { font: 600 9px/1 ui-monospace, Menlo, monospace; letter-spacing: .16em;
+    color: var(--accent); white-space: nowrap; }
+  details.item summary::after { content: "+"; color: var(--muted); font-weight: 400; }
+  details.item[open] summary::after { content: "−"; }
+  details.item p { margin: 8px 0 2px; font-size: 12.5px; line-height: 1.55; color: #c5d2e8; }
+  details.item a { color: var(--accent); font-size: 11px; text-decoration: none; letter-spacing: .1em;
+    text-transform: uppercase; display: inline-block; margin-top: 8px; }
+  details.item a:hover { text-decoration: underline; }
+
+  .p-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .p-links a { border: 1px solid var(--line); padding: 9px 11px; color: var(--ink); text-decoration: none;
+    font: 600 10px/1 ui-monospace, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; }
+  .p-links a:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* intro */
+  #intro { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; text-align: center;
+    background: radial-gradient(ellipse at 50% 45%, rgba(5, 8, 20, .35), rgba(4, 6, 14, .9));
+    transition: opacity .6s ease, visibility .6s; }
+  #intro.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  #intro .eyebrow { display: block; margin-bottom: 18px; font: 600 10px/1 ui-monospace, Menlo, monospace;
+    letter-spacing: .26em; text-transform: uppercase; color: var(--accent); }
+  #intro h1 { margin: 0; font-size: clamp(44px, 8vw, 112px); line-height: .88; font-weight: 800;
+    letter-spacing: -.03em; text-transform: uppercase; }
+  #intro h1 .outline { display: block; color: transparent; -webkit-text-stroke: 1.5px rgba(232, 240, 255, .78); }
+  #intro p { margin: 18px 0 26px; color: var(--muted); font-size: 13px; }
+  #enter { cursor: pointer; padding: 13px 24px; border: 1px solid rgba(120, 220, 255, .5);
+    background: rgba(10, 16, 32, .6); color: var(--ink); font: 700 11.5px/1 ui-monospace, Menlo, monospace;
+    letter-spacing: .26em; text-transform: uppercase; transition: all .2s; backdrop-filter: blur(8px); }
+  #enter:hover { background: rgba(90, 216, 255, .16); border-color: var(--accent); color: #c9f2ff; }
+  #intro .hint { display: block; margin-top: 18px; font: 600 9.5px/1 ui-monospace, Menlo, monospace;
+    letter-spacing: .2em; text-transform: uppercase; color: #6f82a4; }
+  .hint b { display: inline-block; border: 1px solid rgba(120, 220, 255, .45); border-radius: 3px;
+    padding: 3px 6px; margin-right: 3px; color: #bfeeff; }
+
+  #scan { position: fixed; inset: 0; pointer-events: none; z-index: 35; opacity: .015;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.7) 0 1px, transparent 1px 3px); }
+  #toast { position: fixed; right: 4vw; bottom: 64px; z-index: 28; padding: 8px 12px;
+    border: 1px solid rgba(120, 220, 255, .5); background: rgba(6, 14, 30, .85); color: #bfeeff;
+    font: 600 9.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase;
+    opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; pointer-events: none; }
+  #toast.on { opacity: 1; transform: translateY(0); }
+
+  #nav { position: fixed; left: 50%; bottom: 58px; transform: translateX(-50%); z-index: 32; display: flex; gap: 6px; }
+  #nav button { cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 8px 12px;
+    background: rgba(8, 12, 22, .62); border: 1px solid rgba(150, 180, 230, .22); color: #a9b8cf;
+    font: 600 9px/1 ui-monospace, Menlo, monospace; letter-spacing: .16em; text-transform: uppercase;
+    backdrop-filter: blur(10px); transition: all .2s; white-space: nowrap; }
+  #nav button b { color: #7f93b3; font-weight: 700; }
+  #nav button:hover { color: #fff; border-color: rgba(150, 200, 255, .6); }
+  #nav button.on { color: #fff; border-color: #7fc4ff; background: rgba(40, 80, 130, .55); box-shadow: 0 0 18px rgba(90, 160, 255, .25); }
+  #nav button.on b { color: #9fd8ff; }
+  @media (max-width: 900px) { #nav { display: none; } }
+
+  @media (max-width: 900px) {
+    #panel { right: 3vw; left: 3vw; width: auto; top: auto; bottom: 70px; transform: translateY(10px); max-height: 45vh; }
+    #panel.show { transform: translateY(0); }
+  }
+  #back { position: fixed; left: 4vw; top: 56px; z-index: 32; cursor: pointer; display: none; align-items: center;
+    padding: 9px 13px; background: rgba(8, 12, 22, .72); border: 1px solid rgba(120, 200, 255, .45);
+    color: #cfeaff; font: 600 9.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase;
+    backdrop-filter: blur(10px); }
+  #back.show { display: inline-flex; }
+  #back:hover { border-color: var(--accent); color: #fff; }
+  .p-btn { cursor: pointer; border: 1px solid var(--line); background: transparent; padding: 9px 11px; color: var(--ink);
+    font: 600 10px/1 ui-monospace, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; }
+  .p-btn:hover { border-color: var(--accent); color: var(--accent); }
+  #fade { position: fixed; inset: 0; background: #04060c; opacity: 0; pointer-events: none; z-index: 40; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="fade"></div>
+
+<div class="hud">
+  <span>Vejandla Chakrish — Worlds 2026</span>
+  <span class="hud-status"><span class="led"></span>Online · Noida</span>
+  <div class="ticks">
+    <span class="tick on"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span>
+  </div>
+</div>
+
+<div id="pins"></div>
+
+<div id="panel">
+  <div class="pane" data-pane="about" hidden>
+    <span class="p-eyebrow">01 — The person</span>
+    <h2 class="p-title">Chakrish<br>Vejandla</h2>
+    <p class="p-lede">Product Engineer. I build software end to end — front end, back end, and the models in between.</p>
+    <div class="p-grid">
+      <div class="p-cell"><span>Now</span><strong>Product Engineer</strong><em>AI agent platform · Noida</em></div>
+      <div class="p-cell"><span>Education</span><strong>B.Tech CSE — AI &amp; ML</strong><em>VIT-AP · 2022–2026</em></div>
+      <div class="p-cell"><span>CGPA</span><strong>9.1 / 10</strong><em>VIT-AP</em></div>
+      <div class="p-cell"><span>Focus</span><strong>AI products</strong><em>LLM systems · full-stack</em></div>
+    </div>
+    <div class="p-chips">
+      <span>Next.js</span><span>FastAPI</span><span>PostgreSQL</span><span>LangChain</span><span>Python</span><span>LLM ops</span><span>TypeScript</span>
+    </div>
+    <p class="p-lede" style="margin-top:14px">Click the project objects on the shelf to step into them, or click a card on the pinned timeline to walk your story.</p>
+  </div>
+
+  <div class="pane" data-pane="school" hidden>
+    <span class="p-eyebrow">02 — The school</span>
+    <h2 class="p-title">Where it<br>started</h2>
+    <p class="p-lede">Two classrooms, a blackboard and the first time a computer did exactly what I told it to.</p>
+    <div class="p-grid">
+      <div class="p-cell"><span>Class 10</span><strong>597 / 600</strong><em>Narayana E.M. High School · 2019–2020</em></div>
+      <div class="p-cell"><span>Intermediate</span><strong>954 / 1000</strong><em>Dr. Zakir Hussain College · 2020–2022</em></div>
+    </div>
+    <p class="p-lede" style="margin-top:12px">Maths and computers were the subjects that never felt like homework. That curiosity turned into engineering.</p>
+  </div>
+
+  <div class="pane" data-pane="university" hidden>
+    <span class="p-eyebrow">03 — The university</span>
+    <h2 class="p-title">VIT-AP</h2>
+    <p class="p-lede">B.Tech in Computer Science — Artificial Intelligence &amp; Machine Learning, 2022–2026.</p>
+    <div class="p-grid">
+      <div class="p-cell"><span>Degree</span><strong>B.Tech CSE — AI &amp; ML</strong><em>VIT-AP · 2022–2026</em></div>
+      <div class="p-cell"><span>CGPA</span><strong>9.1 / 10</strong><em>across 8 semesters</em></div>
+      <div class="p-cell"><span>Focus</span><strong>Computer vision</strong><em>NLP · reinforcement learning</em></div>
+      <div class="p-cell"><span>Done</span><strong>Graduated 2026</strong><em>capstone + internships</em></div>
+    </div>
+    <div class="p-chips"><span>Deep learning</span><span>CNNs</span><span>Transformers</span><span>RL</span><span>Databases</span><span>Systems</span></div>
+  </div>
+
+  <div class="pane" data-pane="company" hidden>
+    <span class="p-eyebrow">04 — The company</span>
+    <h2 class="p-title">Building AI<br>products</h2>
+    <p class="p-lede">I work on an AI agent platform — agents that search, reason and act on real business data.</p>
+    <details class="item" open>
+      <summary>Product Engineer <span>2026 — Now</span></summary>
+      <p>Agent studio, knowledge-base versioning, rollout safeguards and usage analytics for the AI agent platform, Noida.</p>
+    </details>
+    <details class="item">
+      <summary>Product Engineering Intern <span>Jan — Jun 2026</span></summary>
+      <p>Built LLM &amp; voice usage-cost pipelines into the analytics warehouse; shipped dashboards the team uses to watch spend.</p>
+    </details>
+    <details class="item">
+      <summary>AI Intern · SmartInternz <span>2024</span></summary>
+      <p>Remote. Deep-learning projects with Google TensorFlow — image classification and NLP models, tuned by hand.</p>
+    </details>
+    <div class="p-chips"><span>Next.js</span><span>FastAPI</span><span>PostgreSQL</span><span>LangChain</span><span>LLM ops</span></div>
+  </div>
+
+  <div class="pane" data-pane="library" hidden>
+    <span class="p-eyebrow">05 — The library</span>
+    <h2 class="p-title">Reading<br>books</h2>
+    <p class="p-lede">A window seat, a book and the same mountains. This is how I switch the brain off after a week of building.</p>
+    <div class="p-grid">
+      <div class="p-cell"><span>Right now</span><strong>Reading</strong><em>non-fiction &amp; sci-fi</em></div>
+      <div class="p-cell"><span>Why</span><strong>Ideas</strong><em>the long form way</em></div>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="balcony" hidden>
+    <span class="p-eyebrow">06 — The balcony</span>
+    <h2 class="p-title">Mobile<br>games</h2>
+    <p class="p-lede">Evening light, a phone and a quick match. Games were the first thing that made me want to build software.</p>
+    <div class="p-grid">
+      <div class="p-cell"><span>Mode</span><strong>Casual</strong><em>strategy · racing</em></div>
+      <div class="p-cell"><span>Now</span><strong>Playing</strong><em>after the day's build</em></div>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="court" hidden>
+    <span class="p-eyebrow">07 — The court</span>
+    <h2 class="p-title">Badminton</h2>
+    <p class="p-lede">The court sits right in front of the house. Fast rallies, quick decisions — still the best way to reset.</p>
+    <div class="p-grid">
+      <div class="p-cell"><span>Played</span><strong>Every week</strong><em>with friends</em></div>
+      <div class="p-cell"><span>Style</span><strong>Quick net play</strong><em>drop, drive, smash</em></div>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="contact" hidden>
+    <span class="p-eyebrow">08 — The sky</span>
+    <h2 class="p-title">Let's build<br>something</h2>
+    <p class="p-lede">Have a role, a product idea, or a problem worth solving? My inbox is open.</p>
+    <div class="p-links">
+      <a href="mailto:vejandlachakrish2005@gmail.com">Email</a>
+      <a href="https://www.linkedin.com/in/vejandla-chakrish-953058321/" target="_blank" rel="noopener">LinkedIn</a>
+      <a href="https://github.com/Vejandlachakrish" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/Vejandlachakrish/Portfolio/blob/main/docs/Vejandla_Chakrish_Resume.pdf" target="_blank" rel="noopener">Résumé</a>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="project" hidden></div>
+</div>
+
+<button id="back">← Back to the room</button>
+
+<div id="bottombar">
+  <div class="track"><div id="bar"></div></div>
+  <div class="brow">
+    <span id="stop-name">Stop 01 / 05 — The room</span>
+    <span>Scroll to walk through · click a project</span>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="scan"></div>
+
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+
+<div id="intro">
+  <div class="intro-inner">
+    <span class="eyebrow">A portfolio by Vejandla Chakrish</span>
+    <h1>Step into<br><span class="outline">my room</span></h1>
+    <p>Product Engineer · Noida</p>
+    <button id="enter">Press enter</button>
+    <span class="hint"><b>Scroll</b> the tour · <b>Click</b> objects · <b>Drag</b> look</span>
+  </div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
